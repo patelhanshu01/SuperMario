@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Mario Bros - Screenshot Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .controls {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        button:hover {
+            background: #5568d3;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+
+        .status {
+            margin-left: auto;
+            color: #666;
+            font-size: 14px;
+        }
+
+        .status.active {
+            color: #22c55e;
+            font-weight: bold;
+        }
+
+        .latest-section {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .latest-section h2 {
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        .latest-screenshot {
+            width: 100%;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+        }
+
+        .screenshot-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .screenshot-card {
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .screenshot-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 12px rgba(0,0,0,0.2);
+        }
+
+        .screenshot-card img {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            cursor: pointer;
+        }
+
+        .screenshot-info {
+            padding: 15px;
+        }
+
+        .screenshot-time {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .no-screenshots {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+            background: white;
+            border-radius: 10px;
+        }
+
+        .no-screenshots p {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal img {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 10px;
+        }
+
+        .modal-close {
+            position: absolute;
+            top: 20px;
+            right: 40px;
+            font-size: 40px;
+            color: white;
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎮 Super Mario Bros - Screenshot Viewer</h1>
+            <p class="subtitle">Live screenshot monitoring</p>
+        </header>
+
+        <div class="controls">
+            <button onclick="loadScreenshots()">🔄 Refresh</button>
+            <button id="autoRefreshBtn" onclick="toggleAutoRefresh()">▶️ Start Auto-Refresh</button>
+            <span class="status" id="status">Manual Mode</span>
+        </div>
+
+        <div class="latest-section" id="latestSection" style="display: none;">
+            <h2>Latest Screenshot</h2>
+            <img id="latestImage" class="latest-screenshot" onclick="openModal(this.src)" alt="Latest screenshot">
+            <p class="screenshot-time" id="latestTime"></p>
+        </div>
+
+        <div id="screenshotContainer">
+            <div class="no-screenshots">
+                <p>No screenshots yet</p>
+                <p style="font-size: 14px;">Start playing the game to capture screenshots!</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="modal" onclick="closeModal()">
+        <button class="modal-close" onclick="closeModal()">×</button>
+        <img id="modalImage" src="" alt="Full size screenshot">
+    </div>
+
+    <script>
+        let autoRefreshInterval = null;
+        let isAutoRefresh = false;
+
+        async function loadScreenshots() {
+            try {
+                const response = await fetch('/api/screenshots');
+                const data = await response.json();
+                
+                const container = document.getElementById('screenshotContainer');
+                
+                if (data.screenshots && data.screenshots.length > 0) {
+                    // Show latest screenshot
+                    const latest = data.screenshots[0];
+                    document.getElementById('latestSection').style.display = 'block';
+                    document.getElementById('latestImage').src = latest.url;
+                    document.getElementById('latestTime').textContent = `Captured: ${latest.timestamp}`;
+                    
+                    // Show all screenshots in grid
+                    container.innerHTML = '<div class="screenshot-grid"></div>';
+                    const grid = container.querySelector('.screenshot-grid');
+                    
+                    data.screenshots.forEach(screenshot => {
+                        const card = document.createElement('div');
+                        card.className = 'screenshot-card';
+                        card.innerHTML = `
+                            <img src="${screenshot.url}" alt="${screenshot.filename}" onclick="openModal('${screenshot.url}')">
+                            <div class="screenshot-info">
+                                <div class="screenshot-time">${screenshot.timestamp}</div>
+                            </div>
+                        `;
+                        grid.appendChild(card);
+                    });
+                } else {
+                    container.innerHTML = `
+                        <div class="no-screenshots">
+                            <p>No screenshots yet</p>
+                            <p style="font-size: 14px;">Start playing the game to capture screenshots!</p>
+                        </div>
+                    `;
+                    document.getElementById('latestSection').style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Error loading screenshots:', error);
+            }
+        }
+
+        function toggleAutoRefresh() {
+            const btn = document.getElementById('autoRefreshBtn');
+            const status = document.getElementById('status');
+            
+            if (isAutoRefresh) {
+                clearInterval(autoRefreshInterval);
+                btn.textContent = '▶️ Start Auto-Refresh';
+                status.textContent = 'Manual Mode';
+                status.classList.remove('active');
+                isAutoRefresh = false;
+            } else {
+                loadScreenshots(); // Load immediately
+                autoRefreshInterval = setInterval(loadScreenshots, 5001); // Refresh every 5 seconds
+                btn.textContent = '⏸️ Stop Auto-Refresh';
+                status.textContent = '🟢 Auto-Refreshing (5s)';
+                status.classList.add('active');
+                isAutoRefresh = true;
+            }
+        }
+
+        function openModal(src) {
+            document.getElementById('modalImage').src = src;
+            document.getElementById('modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+        }
+
+        // Load screenshots on page load
+        loadScreenshots();
+    </script>
+</body>
+</html>
